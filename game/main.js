@@ -77,10 +77,11 @@ export function kickoffMatchGame(canvas) {
     if (state.crowdExcite > 0) state.crowdExcite = Math.max(0, state.crowdExcite - dt * 0.4);
     if (state.passLine) {
       state.passLine.ttl -= dt;
-      if (state.passLine.ttl <= 0) {
-        state.passLine = null;
-        state.passTarget = null;
-      }
+      if (state.passLine.ttl <= 0) state.passLine = null;
+    }
+    if (state.passTarget) {
+      state.passTargetTtl -= dt;
+      if (state.passTargetTtl <= 0) state.passTarget = null;
     }
     if (state.confetti) {
       for (const piece of state.confetti) {
@@ -178,6 +179,7 @@ export function kickoffMatchGame(canvas) {
         const dy = player.y - state.ball.y;
         const d = Math.sqrt(dx * dx + dy * dy);
         if (player.cool <= 0 && d < CONFIG.playerRadius + CONFIG.ballRadius - 2 && Math.abs(state.ball.vx) + Math.abs(state.ball.vy) < 420) {
+          if (state.passTarget === player) state.stats.passDone[player.team] += 1;
           state.ball.owner = player;
           state.ball.ownerTeam = player.team;
           state.ball.vx = 0;

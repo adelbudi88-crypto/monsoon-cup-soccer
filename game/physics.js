@@ -35,6 +35,9 @@ export function passToTeammate(state, from, to) {
   ball.ownerTeam = null;
   ball.trail = [];
   state.passLine = { from: { x: from.x, y: from.y }, to: { x: tx, y: ty }, ttl: 0.6 };
+  // The receiver keeps chasing the ball for 1.5 s — longer than the
+  // 0.6 s pass line stays drawn, so a long pass still finds its man.
+  state.passTargetTtl = 1.5;
   state.stats.passes[from.team] += 1;
   return { x: tx, y: ty, dist };
 }

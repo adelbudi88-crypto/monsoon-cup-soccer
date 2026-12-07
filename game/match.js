@@ -35,6 +35,7 @@ export function startMatch(state) {
   state.stats = {
     shots: { home: 0, away: 0 },
     passes: { home: 0, away: 0 },
+    passDone: { home: 0, away: 0 },
     tackles: { home: 0, away: 0 },
     saves: { home: 0, away: 0 },
     possession: { home: 0, away: 0 },
@@ -44,6 +45,8 @@ export function startMatch(state) {
   state.power = 0;
   state.charging = false;
   state.passLine = null;
+  state.passTarget = null;
+  state.passTargetTtl = 0;
   state.crowdExcite = 0;
   state.tick = 0;
   state.players = [];

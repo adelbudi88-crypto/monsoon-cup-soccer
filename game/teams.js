@@ -86,9 +86,11 @@ export function holdShape(state, dt) {
     if (player.cool > 0) player.cool -= dt;
     if (carrier && player === carrier) continue;
     if (carrier && player.team !== carrier.team && player.role !== 'gk') continue; // pressers handled elsewhere
-    // The pass receiver runs to meet the ball.
+    // The pass receiver runs to meet the ball, chasing where it will
+    // be, not where it is — a pure pursuit always arrives late.
     if (state.passTarget === player && !carrier) {
-      moveToward(player, ball.x, ball.y, CONFIG.walkSpeed * 0.95 * staminaFactor(player), dt);
+      const lead = 0.25;
+      moveToward(player, ball.x + ball.vx * lead, ball.y + ball.vy * lead, CONFIG.walkSpeed * 0.95 * staminaFactor(player), dt);
       continue;
     }
     // Drift toward home spot, shaded toward the ball.
@@ -165,6 +167,7 @@ export function aiDecide(state, dt) {
     const mate = nearestTeammateInCone(state, carrier, dir);
     if (mate) {
       passToTeammate(state, carrier, mate);
+      state.passTarget = mate;
       if (mate.team === 'home') state.controlled = mate;
       return;
     }

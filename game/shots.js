@@ -124,6 +124,7 @@ export function stageShot(state, shot) {
     state.stats = {
       shots: { home: 9, away: 6 },
       passes: { home: 41, away: 33 },
+      passDone: { home: 38, away: 30 },
       tackles: { home: 7, away: 5 },
       saves: { home: 3, away: 4 },
       possession: { home: 68, away: 52 },
