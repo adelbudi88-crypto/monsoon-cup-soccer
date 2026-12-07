@@ -1,33 +1,33 @@
-// Monsoon Cup — stamina: sprint burns it, walking earns it back.
-// A tired player (red bar) runs at 62% speed. Stamina is criterion 2,
-// visible under every player, not a hidden number.
+// Monsoon Cup — stamina: sprint drains, walking and idling recover.
+// A tired player (red bar) runs at least 30% slower.
 
-import { CONFIG, clamp } from './config.js';
+import { STAMINA } from './config.js';
 
-export function drainStamina(player, amount) {
-  player.stamina = clamp(player.stamina - amount, 0, CONFIG.staminaMax);
-  return player.stamina;
+export function drainStamina(player, dt, sprinting) {
+  if (!sprinting) return;
+  player.stamina = Math.max(0, player.stamina - STAMINA.sprintDrain * dt);
+  player.sprinting = true;
 }
 
-export function recoverStamina(player, dt) {
-  player.stamina = clamp(player.stamina + CONFIG.staminaRecover * dt, 0, CONFIG.staminaMax);
-  return player.stamina;
+export function recoverStamina(player, dt, moving) {
+  // Called on a tick where the player is not sprinting: clear the flag first,
+  // otherwise a chaser that stops would never recover.
+  player.sprinting = false;
+  const rate = moving ? STAMINA.recoverWalk : STAMINA.recoverIdle;
+  player.stamina = Math.min(STAMINA.max, player.stamina + rate * dt);
 }
 
-export function staminaFactor(player) {
-  if (player.stamina <= 0) return 0.55;
-  if (player.stamina < CONFIG.tiredBelow) return CONFIG.tiredFactor;
-  return 1;
+export function tiredFactor(player) {
+  return player.stamina < STAMINA.tiredBelow ? STAMINA.tiredFactor : 1;
 }
 
 export function staminaColor(player) {
-  if (player.stamina < CONFIG.tiredBelow) return '#ff4d4d';
-  if (player.stamina < 60) return '#ffd60a';
-  return '#51e07a';
+  if (player.stamina < STAMINA.tiredBelow) return '#E23B3B';
+  if (player.stamina < 50) return '#FFC21F';
+  return '#37C871';
 }
 
-export function spendSprint(player, dt) {
-  if (player.stamina <= 0) return false;
-  drainStamina(player, CONFIG.sprintDrain * dt);
-  return true;
+export function staminaBar(player) {
+  // Bar drawn under the player: width in px, 0..26.
+  return (26 * player.stamina) / STAMINA.max;
 }

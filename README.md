@@ -1,58 +1,40 @@
 # Monsoon Cup — 5v5 Street Soccer
 
-[![Competition](https://make.fun/badge/best-soccer-game-20261207-1600/adelbudi88-crypto/monsoon-cup-soccer/competition.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
+[![Competition](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
 [![Rank](https://make.fun/badge/best-soccer-game-20261207-1600/adelbudi88-crypto/monsoon-cup-soccer/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
 [![Reward](https://make.fun/badge/best-soccer-game-20261207-1600/adelbudi88-crypto/monsoon-cup-soccer/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
 
-One action, one rule. **KICK** the ball — Space tap passes, Space hold
-charges a shot, click shoots at the cursor — and the team with the most
-goals in 120 seconds wins the Monsoon Cup. Monsoon FC (yellow) vs Paddy
-Rovers (blue), 5v5, top-down 2D canvas, keyboard + mouse, fully offline.
+**Monsoon Cup** is a 5v5 street soccer game for the [make.fun best soccer game bounty](https://make.fun/bounty/best-soccer-game-20261207-1600). One action — **KICK** — and one rule — **most goals in 120 seconds wins**. Monsoon FC (yellow) vs Paddy Rovers (blue), top-down 2D canvas, keyboard + mouse, fully offline.
 
-## Play
+## How to play
+
+- **WASD / arrows** — move
+- **SPACE tap** — pass to a teammate
+- **SPACE hold + release** — charge a shot (power bar) and shoot at goal
+- **Mouse click** — shoot toward the cursor
+- **SHIFT** — sprint (drains stamina; a tired player runs 30% slower)
+
+Two AI opponents press the ball carrier, the keeper dives at shots, and the crowd reacts when the ball crosses the line. Full time shows shots, passes, pass accuracy, possession, tackles and saves.
+
+## Play it
+
+Open `game/index.html` in desktop Chrome, or serve the folder with any static server:
 
 ```sh
-node serve.ts
-# open http://localhost:8080
+python3 -m http.server 8080
+# open http://localhost:8080/game/
 ```
 
-- **WASD / arrows** — move the controlled player (white triangle marker)
-- **SPACE tap** — pass to the nearest teammate in your facing direction
-- **SPACE hold + release** — charge a shot (power bar 0–100%) at the goal
-- **CLICK** — shoot toward the cursor
-- **SHIFT** — sprint (drains stamina; a tired player runs 38% slower)
+Headless play-test of a full match (seeded, deterministic):
 
-The two nearest defenders press the ball carrier, goalkeepers track the
-ball, and a steal needs 0.4 s of close pressure. After a goal the other
-team kicks off; at 00:00 the FULL TIME panel shows shots, passes,
-possession, tackles and saves.
+```sh
+# open game/index.html?sim=1&seed=1 in a browser and read #sim-result
+```
 
-## Screenshots
+## Shots
 
-Staged by the game's own code (`game/shots.js`, `?shot=` query):
+`shots.json` lists the four staged screenshots and the query that stages each one (`?shot=kickoff|pass|goal|fulltime&seed=1`).
 
-1. `1-kickoff.jpg` — mid-play cover: pitch, two goals, two teams, ball,
-   scoreboard, clock, stamina bars, pass line, control strip
-2. `2-pass.jpg` — a pass travelling, ringed receiver, two pressers
-3. `3-goal.jpg` — GOAL! banner, ball over the line, crowd roaring
-4. `4-fulltime.jpg` — FULL TIME panel with five stat rows
+## License
 
-## Structure
-
-| File | One job |
-|---|---|
-| `game/config.js` | the rulebook (120 s, 5v5, speeds, stamina) |
-| `game/input.js` | keyboard + mouse, the one KICK action |
-| `game/match.js` | clock, goals, kickoff, full time |
-| `game/teams.js` | pressing, shape, goalkeeping, AI decisions |
-| `game/physics.js` | kick, pass, shoot, ball arc, goal detection |
-| `game/stamina.js` | sprint drain, recovery, tired speed |
-| `game/render.js` | pitch, crowd, players, ball, HUD, banners |
-| `game/shots.js` | staged screenshot scenes |
-| `game/main.js` | boot + 60 fps loop + headless play-test |
-| `main.ts` | hand-in program (copies game/ + screenshots/) |
-
-Entry for the make.fun bounty
-[best-soccer-game-20261207-1600](https://make.fun/bounty/best-soccer-game-20261207-1600)
-($100, 50 paid). Vanilla canvas 2D, no libraries, no network, no
-`eval`/`new Function`.
+MIT — see [LICENSE](LICENSE).

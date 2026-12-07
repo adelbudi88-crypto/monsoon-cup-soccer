@@ -1,164 +1,149 @@
-// Monsoon Cup — the match itself: clock, goals, kickoff, full time.
-// One rule: most goals in 120 seconds wins.
+// Monsoon Cup — match: clock, goals, kickoffs, full time.
+// One 120-second half. Most goals wins. Kickoff resets after every goal.
 
-import { CONFIG } from './config.js';
+import { MATCH_SECONDS, PITCH, TEAM_HOME, TEAM_AWAY, kickoffSpots, seededRandom } from './config.js';
 
-function formationSpots(team) {
-  const pitch = CONFIG.pitch;
-  const cx = pitch.x + pitch.w / 2;
-  const cy = pitch.y + pitch.h / 2;
-  // Home attacks right, away attacks left. Spots are [x, y] fractions.
-  const home = [
-    [0.06, 0.5], // goalkeeper
-    [0.28, 0.22], [0.28, 0.78], // defenders
-    [0.45, 0.35], [0.45, 0.65], // midfielders
-  ];
-  const away = [
-    [0.94, 0.5],
-    [0.72, 0.22], [0.72, 0.78],
-    [0.55, 0.35], [0.55, 0.65],
-  ];
-  const spots = team === 'home' ? home : away;
-  return spots.map(([fx, fy]) => ({
-    x: pitch.x + fx * pitch.w,
-    y: pitch.y + fy * pitch.h,
-    hx: pitch.x + fx * pitch.w,
-    hy: pitch.y + fy * pitch.h,
-  }));
+export function endMatch(state) {
+  state.phase = 'fulltime';
+  state.clock = 0;
+  state.banner = null;
+  state.ball.vx = 0; state.ball.vy = 0; state.ball.vz = 0;
+  state.carrier = null;
+  state.passTarget = null;
 }
 
-export function startMatch(state) {
-  state.timeLeft = CONFIG.matchSeconds;
+export function startMatch(state, seed) {
+  state.seed = seed;
+  state.rng = seededRandom(seed);
+  state.time = 0;
+  state.clock = MATCH_SECONDS;
   state.phase = 'play';
-  state.phaseTimer = 0;
-  state.score = { home: 0, away: 0 };
-  state.stats = {
-    shots: { home: 0, away: 0 },
-    passes: { home: 0, away: 0 },
-    passDone: { home: 0, away: 0 },
-    tackles: { home: 0, away: 0 },
-    saves: { home: 0, away: 0 },
-    possession: { home: 0, away: 0 },
-  };
-  state.goalBanner = 0;
-  state.goalScorer = null;
-  state.power = 0;
-  state.charging = false;
-  state.passLine = null;
+  state.score = { monsoon: 0, paddy: 0 };
+  state.banner = null;
+  state.bannerUntil = 0;
+  state.kickoffUntil = 0;
+  state.carrier = null;
   state.passTarget = null;
-  state.passTargetTtl = 0;
-  state.crowdExcite = 0;
-  state.tick = 0;
+  state.passLabelUntil = 0;
+  state.power = 0;
+  state.stats = {
+    shots: { monsoon: 0, paddy: 0 },
+    passes: { monsoon: { tried: 0, ok: 0 }, paddy: { tried: 0, ok: 0 } },
+    tackles: { monsoon: 0, paddy: 0 },
+    saves: { monsoon: 0, paddy: 0 },
+    possession: { monsoon: 0, paddy: 0 },
+  };
+  state.events = [];
   state.players = [];
-  for (const team of ['home', 'away']) {
-    const spots = formationSpots(team);
-    spots.forEach((spot, i) => {
+  for (const [team, spots] of [[TEAM_HOME, kickoffSpots('home')], [TEAM_AWAY, kickoffSpots('away')]]) {
+    spots.forEach((s, i) => {
       state.players.push({
-        team,
-        role: i === 0 ? 'gk' : 'field',
-        num: i + 1,
-        x: spot.x,
-        y: spot.y,
-        hx: spot.hx,
-        hy: spot.hy,
-        vx: 0,
-        vy: 0,
-        stamina: CONFIG.staminaMax,
-        face: team === 'home' ? 0 : Math.PI,
-        pressHold: 0,
-        cool: 0,
+        team: team.key, role: s.role, num: i + 1,
+        x: s.x, y: s.y, vx: 0, vy: 0,
+        dir: team.attack, faceX: team.attack, faceY: 0,
+        stamina: 100, sprinting: false,
+        tackleHold: 0, tackleCooldown: 0, thinkAt: 0, shotAt: 0,
+        homeX: s.x, homeY: s.y,
       });
     });
   }
   state.ball = {
-    x: CONFIG.pitch.x + CONFIG.pitch.w / 2,
-    y: CONFIG.pitch.y + CONFIG.pitch.h / 2,
-    vx: 0,
-    vy: 0,
-    z: 0,
-    vz: 0,
-    trail: [],
-    owner: null,
-    ownerTeam: null,
-    lastTouch: 'home',
+    x: PITCH.x + PITCH.w / 2, y: PITCH.y + PITCH.h / 2, z: 0,
+    vx: 0, vy: 0, vz: 0, trail: [], lastTouch: 'monsoon', isShot: false,
   };
-  // Home kicks off: centre forward starts on the ball.
-  const kicker = state.players.find((p) => p.team === 'home' && p.num === 4);
-  kicker.x = state.ball.x - 18;
-  kicker.y = state.ball.y;
-  state.ball.owner = kicker;
-  state.ball.ownerTeam = 'home';
-  state.controlled = kicker;
-  state.kickoffTeam = 'home';
+  // Home forward takes the kickoff and holds it briefly before deciding.
+  state.carrier = state.players.find((p) => p.team === 'monsoon' && p.role === 'FW');
+  state.carrier.thinkAt = 0.6;
+  state.crowd.excite = 0;
+  state.confetti = [];
 }
 
-export function endMatch(state) {
-  state.phase = 'fulltime';
-  state.phaseTimer = 0;
-  state.timeLeft = 0;
-  state.ball.owner = null;
-  state.ball.ownerTeam = null;
-  state.passLine = null;
-}
-
-export function tickMatchClock(state, dt) {
+export function tickClock(state, dt) {
+  if (state.phase === 'goal') {
+    if (state.time >= state.bannerUntil) resetKickoff(state, state.lastScorerAgainst);
+    return;
+  }
   if (state.phase !== 'play') return;
-  state.timeLeft -= dt;
-  if (state.timeLeft <= 0) {
+  state.clock -= dt;
+  if (state.clock <= 0) {
+    state.clock = 0;
     endMatch(state);
   }
 }
 
-export function scoreGoal(state, team) {
-  state.score[team] += 1;
-  state.goalScorer = team;
-  state.goalBanner = CONFIG.goalBannerSeconds;
+export function recordGoal(state, teamKey) {
+  state.score[teamKey]++;
+  const other = teamKey === 'monsoon' ? 'paddy' : 'monsoon';
+  state.lastScorerAgainst = other;
   state.phase = 'goal';
-  state.phaseTimer = 0;
-  state.crowdExcite = 1;
-  state.ball.owner = null;
-  state.ball.ownerTeam = null;
-  state.passLine = null;
-  state.power = 0;
-  state.charging = false;
+  state.banner = 'GOAL!';
+  state.bannerUntil = state.time + 1.4;
+  state.crowd.excite = 1;
+  state.events.push({ type: 'goal', team: teamKey, at: Math.round(state.clock) });
+  spawnConfetti(state);
+  // Reset the ball; kickoff follows when the banner ends.
+  state.ball.vx = 0; state.ball.vy = 0; state.ball.vz = 0;
+  state.carrier = null;
+  state.passTarget = null;
 }
 
-export function resetKickoff(state) {
-  const conceding = state.goalScorer === 'home' ? 'away' : 'home';
-  const spots = { home: formationSpots('home'), away: formationSpots('away') };
-  state.players.forEach((player) => {
-    const spot = spots[player.team][player.num - 1];
-    player.x = spot.x;
-    player.y = spot.y;
-    player.vx = 0;
-    player.vy = 0;
-    player.stamina = CONFIG.staminaMax;
-    player.pressHold = 0;
-    player.cool = 0;
-  });
-  state.ball.x = CONFIG.pitch.x + CONFIG.pitch.w / 2;
-  state.ball.y = CONFIG.pitch.y + CONFIG.pitch.h / 2;
-  state.ball.vx = 0;
-  state.ball.vy = 0;
-  state.ball.z = 0;
-  state.ball.vz = 0;
+export function resetKickoff(state, concedingTeam) {
+  // Conceding team kicks off from the centre.
+  for (const p of state.players) {
+    p.x = p.homeX; p.y = p.homeY; p.vx = 0; p.vy = 0;
+    p.stamina = Math.min(100, p.stamina + 8);
+  }
+  state.ball.x = PITCH.x + PITCH.w / 2;
+  state.ball.y = PITCH.y + PITCH.h / 2;
+  state.ball.z = 0; state.ball.vx = 0; state.ball.vy = 0; state.ball.vz = 0;
   state.ball.trail = [];
-  const kicker = state.players.find((p) => p.team === conceding && p.num === 4);
-  kicker.x = state.ball.x - 18;
-  kicker.y = state.ball.y;
-  state.ball.owner = kicker;
-  state.ball.ownerTeam = conceding;
-  state.controlled = kicker;
-  state.kickoffTeam = conceding;
-  state.phase = 'kickoff';
-  state.phaseTimer = 0;
-  state.goalBanner = 0;
-  state.goalScorer = null;
+  state.ball.lastTouch = concedingTeam;
+  state.carrier = state.players.find((p) => p.team === concedingTeam && p.role === 'FW');
+  state.phase = 'play';
+  state.banner = null;
+  state.crowd.excite = 0.35;
 }
 
-export function matchClockText(state) {
-  const total = Math.max(0, Math.ceil(state.timeLeft));
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
-  return String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
+export function fulltimeStats(state) {
+  const s = state.stats;
+  const acc = (t) => {
+    const p = s.passes[t];
+    return p.tried === 0 ? 0 : Math.round((100 * p.ok) / p.tried);
+  };
+  const possTotal = Math.max(1, s.possession.monsoon + s.possession.paddy);
+  const poss = (t) => Math.round((100 * s.possession[t]) / possTotal);
+  return [
+    { label: 'Shots', home: s.shots.monsoon, away: s.shots.paddy },
+    { label: 'Passes', home: s.passes.monsoon.tried, away: s.passes.paddy.tried },
+    { label: 'Pass accuracy', home: acc('monsoon') + '%', away: acc('paddy') + '%' },
+    { label: 'Possession', home: poss('monsoon') + '%', away: poss('paddy') + '%' },
+    { label: 'Tackles', home: s.tackles.monsoon, away: s.tackles.paddy },
+    { label: 'Saves', home: s.saves.monsoon, away: s.saves.paddy },
+  ];
+}
+
+function spawnConfetti(state) {
+  const rng = state.rng;
+  const gx = state.score.monsoon > state.score.paddy
+    ? PITCH.x + PITCH.w - 30 : PITCH.x + 30;
+  for (let i = 0; i < 90; i++) {
+    state.confetti.push({
+      x: gx + (rng() - 0.5) * 220,
+      y: PITCH.y + 40 + rng() * 420,
+      vx: (rng() - 0.5) * 120, vy: -40 - rng() * 120,
+      color: ['#FFD21F', '#2E6BFF', '#FF5FA2', '#37C871', '#FFFFFF'][i % 5],
+      life: 1.2 + rng() * 0.8,
+    });
+  }
+}
+
+export function stepConfetti(state, dt) {
+  for (const c of state.confetti) {
+    c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 260 * dt; c.life -= dt;
+  }
+  state.confetti = state.confetti.filter((c) => c.life > 0);
+}
+
+export function crowdCalm(state, dt) {
+  state.crowd.excite = Math.max(0, state.crowd.excite - dt * 0.25);
 }

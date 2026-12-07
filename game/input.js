@@ -1,107 +1,103 @@
-// Monsoon Cup — keyboard and mouse. One action only: KICK.
-// Space tap = pass, Space hold = charge a shot, click = shoot at the cursor.
+// Monsoon Cup — input: keyboard + mouse, one KICK action.
+// Space tap = pass, Space hold + release = shoot (power 0-100%),
+// mouse click = shoot toward the cursor. WASD/arrows move, Shift sprints.
 
-export function trackKickInput(canvas) {
+export function kickCommand(input) {
+  // Read the current intent from raw input state. Called once per tick.
+  const k = input.keys;
+  let mx = 0, my = 0;
+  if (k.has('KeyA') || k.has('ArrowLeft')) mx -= 1;
+  if (k.has('KeyD') || k.has('ArrowRight')) mx += 1;
+  if (k.has('KeyW') || k.has('ArrowUp')) my -= 1;
+  if (k.has('KeyS') || k.has('ArrowDown')) my += 1;
+  const len = Math.hypot(mx, my) || 1;
+  return {
+    mx: mx / len, my: my / len, moving: mx !== 0 || my !== 0,
+    sprint: k.has('ShiftLeft') || k.has('ShiftRight'),
+    passTap: input.passQueued,
+    shoot: input.shootQueued, // null | { power, x, y } — release or click
+    aimX: input.mouse.x, aimY: input.mouse.y,
+  };
+}
+
+export function createInput(canvas) {
   const input = {
-    up: false,
-    down: false,
-    left: false,
-    right: false,
-    sprint: false,
-    space: false,
-    spaceDownAt: 0,
-    spaceTap: false,
-    mouse: { x: 0, y: 0, clicked: false, clickX: 0, clickY: 0 },
-    anyKey: false,
+    keys: new Set(),
+    mouse: { x: 640, y: 360, clicked: false, clickX: 0, clickY: 0 },
+    charging: false,
+    charge: 0, // seconds Space has been held
+    passQueued: false,
+    shootQueued: null,
   };
 
-  const keyMap = {
-    KeyW: 'up', ArrowUp: 'up',
-    KeyS: 'down', ArrowDown: 'down',
-    KeyA: 'left', ArrowLeft: 'left',
-    KeyD: 'right', ArrowRight: 'right',
-    ShiftLeft: 'sprint', ShiftRight: 'sprint',
-  };
-
-  function canvasPoint(event) {
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
+  function canvasPoint(e) {
+    const r = canvas.getBoundingClientRect();
     return {
-      x: (event.clientX - rect.left) * scaleX,
-      y: (event.clientY - rect.top) * scaleY,
+      x: (e.clientX - r.left) * (canvas.width / r.width),
+      y: (e.clientY - r.top) * (canvas.height / r.height),
     };
   }
 
-  window.addEventListener('keydown', (event) => {
-    const field = keyMap[event.code];
-    if (field) {
-      input[field] = true;
-      input.anyKey = true;
-      event.preventDefault();
-    }
-    if (event.code === 'Space') {
-      if (!input.space) {
-        input.spaceDownAt = performance.now();
-        input.spaceTap = true;
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!e.repeat && !input.charging) {
+        input.charging = true;
+        input.charge = 0;
       }
-      input.space = true;
-      input.anyKey = true;
-      event.preventDefault();
+      input.keys.add('Space');
+      return;
+    }
+    input.keys.add(e.code);
+  });
+
+  window.addEventListener('keyup', (e) => {
+    input.keys.delete(e.code);
+    if (e.code === 'Space' && input.charging) {
+      input.charging = false;
+      // A quick tap is a pass; a hold is a shot with the charged power.
+      if (input.charge < 0.18) input.passQueued = true;
+      else input.shootQueued = { power: Math.min(1, 0.35 + input.charge), x: null, y: null };
+      input.charge = 0;
     }
   });
 
-  window.addEventListener('keyup', (event) => {
-    const field = keyMap[event.code];
-    if (field) input[field] = false;
-    if (event.code === 'Space') input.space = false;
+  canvas.addEventListener('pointermove', (e) => {
+    const p = canvasPoint(e);
+    input.mouse.x = p.x;
+    input.mouse.y = p.y;
   });
 
-  canvas.addEventListener('mousemove', (event) => {
-    const point = canvasPoint(event);
-    input.mouse.x = point.x;
-    input.mouse.y = point.y;
-  });
-
-  canvas.addEventListener('mousedown', (event) => {
-    const point = canvasPoint(event);
-    input.mouse.x = point.x;
-    input.mouse.y = point.y;
+  canvas.addEventListener('pointerdown', (e) => {
+    const p = canvasPoint(e);
+    input.mouse.x = p.x;
+    input.mouse.y = p.y;
     input.mouse.clicked = true;
-    input.mouse.clickX = point.x;
-    input.mouse.clickY = point.y;
-    input.anyKey = true;
+    input.mouse.clickX = p.x;
+    input.mouse.clickY = p.y;
+    // Click shoots toward the cursor, using any charge built up, else 0.7.
+    const power = input.charging ? Math.min(1, 0.35 + input.charge) : 0.7;
+    input.shootQueued = { power, x: p.x, y: p.y };
+    input.charging = false;
+    input.charge = 0;
+  });
+
+  window.addEventListener('blur', () => {
+    input.keys.clear();
+    input.charging = false;
+    input.charge = 0;
   });
 
   return input;
 }
 
-export function kickDirection(input) {
-  let x = 0;
-  let y = 0;
-  if (input.left) x -= 1;
-  if (input.right) x += 1;
-  if (input.up) y -= 1;
-  if (input.down) y += 1;
-  if (x === 0 && y === 0) return null;
-  const length = Math.sqrt(x * x + y * y);
-  return { x: x / length, y: y / length };
+export function tickCharge(input, dt) {
+  if (input.charging) input.charge = Math.min(1.2, input.charge + dt);
 }
 
-export function consumeSpaceTap(input) {
-  const tap = input.spaceTap;
-  input.spaceTap = false;
-  return tap;
-}
-
-export function consumeMouseClick(input) {
-  const clicked = input.mouse.clicked;
+export function consumeKicks(input) {
+  // Clear one-shot flags after the tick has used them.
+  input.passQueued = false;
+  input.shootQueued = null;
   input.mouse.clicked = false;
-  return clicked;
-}
-
-export function chargePower(input) {
-  if (!input.space) return 0;
-  const held = (performance.now() - input.spaceDownAt) / 1000;
-  return Math.min(1, held / 0.9);
 }
